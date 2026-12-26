@@ -1,0 +1,489 @@
+use crate::{Blend, CellMetric, Field, Scene, Window, color};
+use anyhow::{Result, ensure};
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Target {
+    /// World coordinates, optional decoration of the corresponding workspace.
+    Canvas,
+    /// Integer lattice periods on both axes. No workspace-specific overlays.
+    Tile([u32; 2]),
+}
+
+/// Standalone GLSL ES 1.00 functions, suitable for embedding in another renderer.
+#[derive(Debug)]
+pub struct Program {
+    pub functions: String,
+    pub animated: bool,
+    pub pan: bool,
+    pub zoom: bool,
+    pub view_zoom: bool,
+    pub parallax: bool,
+    pub panorama: bool,
+}
+
+impl Program {
+    /// Freeze both time and motion inputs, keeping the scene attached to the canvas.
+    pub fn freeze(&mut self) {
+        self.animated = false;
+        self.pan = false;
+        self.zoom = false;
+        self.parallax = false;
+    }
+
+    /// driftwm supplies the version directive and a view size in canvas pixels.
+    pub fn driftwm(&self) -> String {
+        let mut gl = String::from(
+            "#ifdef GL_OES_standard_derivatives\n#extension GL_OES_standard_derivatives : enable\n#define DG_DERIVATIVES\n#endif\n\
+            precision highp float;\nvarying vec2 v_coords;\nuniform vec2 size;\nuniform vec2 u_camera;\n",
+        );
+        let mut input = |enabled, ty, name, fallback| {
+            if enabled {
+                gl.push_str(&format!("uniform {ty} {name};\n"));
+                name
+            } else {
+                fallback
+            }
+        };
+        let time = input(self.animated, "float", "u_time", "0.0");
+        let pan = input(self.pan, "vec2", "u_camera_velocity", "vec2(0.0)");
+        let zoom_speed = input(self.zoom, "float", "u_zoom_velocity", "0.0");
+        let zoom = input(self.view_zoom, "float", "u_zoom", "1.0");
+        let center = if self.parallax {
+            "u_camera + 0.5 * size"
+        } else {
+            "vec2(0.0)"
+        };
+        gl.push_str(&self.functions);
+        if self.panorama {
+            // Use a common 900-unit frame for thumbnails and desktops. Ease out
+            // vertical travel so a long pan never leaves only sky or ground.
+            gl.push_str(&format!("
+void main() {{
+    vec2 camera = {center};
+    camera = vec2(camera.x * 0.125, 180.0 * camera.y / (1800.0 + abs(camera.y)));
+    float lens = 0.62 + 0.76 * {zoom} / (1.0 + {zoom});
+    vec2 local = (v_coords - 0.5) * size * (900.0 / (size.y * lens));
+    float resolution = size.y * {zoom} * lens / 900.0;
+    vec2 world = v_coords * size + u_camera;
+    gl_FragColor = vec4(dg_paint(local + camera, {time}, {pan}, {zoom_speed}, resolution, camera, world), 1.0);
+}}
+"));
+        } else {
+            gl.push_str(&format!("\nvoid main() {{\n    gl_FragColor = vec4(dg_view(v_coords * size + u_camera, {time}, {pan}, {zoom_speed}, {zoom}, {center}), 1.0);\n}}\n"));
+        }
+        gl
+    }
+}
+
+fn vec2([x, y]: [f32; 2]) -> String {
+    format!("vec2({x:?}, {y:?})")
+}
+pub(super) fn rgb(hex: &str) -> Result<String> {
+    let c = color(hex)?;
+    Ok(format!(
+        "(vec3({}.0, {}.0, {}.0)/255.0)",
+        c >> 16,
+        (c >> 8) & 255,
+        c & 255
+    ))
+}
+
+// Name-based salt keeps existing streams stable when graph branches are edited.
+fn salt(seed: u64, name: &str) -> String {
+    let mut h = name.bytes().fold(seed ^ 0xcbf29ce484222325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+    });
+    h = (h ^ (h >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94d049bb133111eb);
+    h ^= h >> 31;
+    vec2([
+        (h as u32) as f32 / 16777216.0,
+        ((h >> 32) as u32) as f32 / 16777216.0,
+    ])
+}
+
+fn lattice(scale: f32, target: Target, pattern_scale: f32) -> (String, String) {
+    match target {
+        Target::Canvas => (format!("vec2({scale:?})"), "vec2(0.0)".into()),
+        Target::Tile(size) => {
+            let px = size.map(|n| n as f32 / pattern_scale);
+            let period = vec2(px.map(|n| (n / scale).round().max(1.0)));
+            (format!("({} / {period})", vec2(px)), period)
+        }
+    }
+}
+
+fn frame(center: [i32; 2], size: [u32; 2]) -> String {
+    let center = vec2([center[0] as f32, -(center[1] as f32)]);
+    let half = vec2(size.map(|x| x as f32 * 0.5));
+    format!("dg_frame(p, {center}, {half})")
+}
+
+impl Scene {
+    /// Propagate visible zoom ranges backwards from paint to its inputs. Once
+    /// an unmasked normal layer is opaque, it hides all paint below it.
+    fn ranges<'a>(&'a self, order: &[&'a str]) -> BTreeMap<&'a str, (f32, f32)> {
+        let mut ranges: BTreeMap<_, _> = order
+            .iter()
+            .map(|&name| (name, (f32::INFINITY, 0.0_f32)))
+            .collect();
+        let mut top = f32::INFINITY;
+        for layer in self.layers.iter().rev() {
+            let [from, full] = layer.fade_in.unwrap_or([0.0, 0.0]);
+            for name in [Some(&layer.field), layer.mask.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                let range = ranges.get_mut(name.as_str()).unwrap();
+                range.0 = range.0.min(from);
+                range.1 = range.1.max(top);
+            }
+            if matches!(layer.blend, Blend::Normal) && layer.mask.is_none() && layer.opacity == 1.0
+            {
+                top = top.min(full);
+            }
+        }
+        for &name in order.iter().rev() {
+            let (lo, hi) = ranges[name];
+            for dep in self.fields[name].inputs() {
+                let range = ranges.get_mut(dep).unwrap();
+                range.0 = range.0.min(lo);
+                range.1 = range.1.max(hi);
+            }
+        }
+        ranges
+    }
+
+    /// Emit one expression per reachable node, then composite layers in declaration order.
+    pub fn compile(&self, target: Target, windows: &[Window]) -> Result<Program> {
+        self.emit(target, windows, false)
+    }
+
+    /// Keep the colour controls as uniforms so dragging does not recompile a shader.
+    pub fn interactive(&self) -> Result<Program> {
+        self.emit(Target::Canvas, &[], true)
+    }
+
+    fn emit(&self, target: Target, windows: &[Window], interactive: bool) -> Result<Program> {
+        self.validate()?;
+        if let Target::Tile(size) = target {
+            ensure!(!size.contains(&0), "empty tile");
+        }
+        let order = self.order()?;
+        let ranges = self.ranges(&order);
+        let ids: BTreeMap<_, _> = order
+            .iter()
+            .enumerate()
+            .map(|(i, &s)| (s, format!("f{i}")))
+            .collect();
+        let id = |s: &str| ids[s].as_str();
+        let mut gl = String::from(include_str!("fields.glsl"));
+        if order
+            .iter()
+            .any(|name| matches!(self.fields[*name], Field::Clouds { .. }))
+        {
+            gl.push_str(include_str!("clouds.glsl"));
+        }
+        if order
+            .iter()
+            .any(|name| matches!(self.fields[*name], Field::Cells { .. }))
+        {
+            gl.push_str(include_str!("cells.glsl"));
+        }
+        let styled = interactive || self.style != Default::default();
+        if styled {
+            self.style.write_glsl(&mut gl, interactive)?;
+        }
+        // Keep window and zone coordinates in world space even if the artwork
+        // is projected onto a panorama or scaled by the style controls.
+        gl.push_str("\nvec3 dg_paint(vec2 p, float t, vec2 pan, float zoomSpeed, float zoom, vec2 cameraCenter, vec2 world) {\n");
+        if styled {
+            // Scale the pattern and its LOD together, leaving screen velocity
+            // and world-space window outlines independent of this setting.
+            gl.push_str("    p /= dg_scale;\n    cameraCenter /= dg_scale;\n    pan /= dg_scale;\n    zoom *= dg_scale;\n    t *= dg_speed;\n");
+        }
+        gl.push_str(
+            "    vec2 flow = pan * zoom / 1200.0;\n    flow *= inversesqrt(1.0 + dot(flow,flow));\n",
+        );
+        let mut animated = false;
+        let mut pan = false;
+        let mut zoom = false;
+        let canvas = matches!(target, Target::Canvas);
+        let panorama = self.panorama && canvas;
+        let mut parallax = panorama;
+        let tile = match target {
+            Target::Tile(size) => Some(size.map(|x| x as f32 / self.style.scale)),
+            Target::Canvas => None,
+        };
+        for name in order {
+            let mut coords = |velocity: [f32; 2], drift: f32, depth: f32| {
+                let mut p = "p".to_owned();
+                if velocity != [0.0, 0.0] {
+                    animated = true;
+                    p.push_str(&format!(" - {} * t", vec2(velocity)));
+                }
+                if drift != 0.0 && canvas {
+                    pan = true;
+                    p.push_str(&format!(" + flow * {drift:?}"));
+                }
+                if depth != 1.0 && canvas {
+                    parallax = true;
+                    p.push_str(&format!(" + cameraCenter * ({depth:?} - 1.0)"));
+                }
+                p
+            };
+            let salt = salt(self.seed, name);
+            let warped = |mut p: String, warp: &Option<crate::Warp>| {
+                if let Some(w) = warp {
+                    p.push_str(&format!(
+                        " + (vec2({}, {}) - 0.5) * {:?}",
+                        id(&w.x),
+                        id(&w.y),
+                        w.amount
+                    ));
+                }
+                p
+            };
+            let expr = match &self.fields[name] {
+                Field::Radial { center, radius } => {
+                    let mut delta = format!("p - {}", vec2(*center));
+                    if panorama {
+                        delta = format!("p - cameraCenter - {}", vec2(*center));
+                    }
+                    if let Some(dims) = tile {
+                        let span = vec2(dims);
+                        delta = format!(
+                            "mod(p - {} + 0.5*{span}, {span}) - 0.5*{span}",
+                            vec2(*center)
+                        );
+                    }
+                    format!("max(0.0, 1.0 - length({delta}) / {radius:?})")
+                }
+                Field::Horizon {
+                    level,
+                    width,
+                    scale,
+                    amplitude,
+                    octaves,
+                    parallax,
+                } => {
+                    let q = coords([0.0; 2], 0.0, *parallax);
+                    let y = if let Some([_, h]) = tile {
+                        format!("0.5*{h:?} - abs(2.0*mod(p.y, {h:?}) - {h:?})")
+                    } else {
+                        format!("({q}).y")
+                    };
+                    let mut height = format!("{level:?}");
+                    if *amplitude != 0.0 {
+                        let (step, period) = lattice(*scale, target, self.style.scale);
+                        write!(
+                            height,
+                            " + {amplitude:?} * (dg_fbm(vec2(({q}).x, 0.0) / {step}, {period}, {salt}, {octaves}, {scale:?} * zoom) - 0.5)"
+                        )?;
+                    }
+                    format!("clamp(0.5 + ({y} - ({height})) / max({width:?}, 1.25/zoom), 0.0, 1.0)")
+                }
+                Field::Clouds {
+                    scale,
+                    velocity,
+                    parallax,
+                } => {
+                    let (step, period) = lattice(*scale, target, self.style.scale);
+                    let p = coords(*velocity, 0.0, *parallax);
+                    format!("dg_clouds(({p}) / {step}, {period}, {salt}, {scale:?} * zoom)")
+                }
+                Field::Cells {
+                    scale,
+                    metric,
+                    warp,
+                    velocity,
+                    parallax,
+                } => {
+                    let (step, period) = lattice(*scale, target, self.style.scale);
+                    let p = warped(coords(*velocity, 0.0, *parallax), warp);
+                    let channel = match metric {
+                        CellMetric::Distance => "x",
+                        CellMetric::Edge => "y",
+                        CellMetric::Facet => "z",
+                    };
+                    format!(
+                        "dg_cells(({p}) / {step}, {period}, {salt}, {scale:?} * zoom).{channel}"
+                    )
+                }
+                Field::Noise {
+                    scale,
+                    octaves,
+                    warp,
+                    velocity,
+                    drift,
+                    parallax,
+                } => {
+                    let (step, period) = lattice(*scale, target, self.style.scale);
+                    let p = warped(coords(*velocity, *drift, *parallax), warp);
+                    format!("dg_fbm(({p}) / {step}, {period}, {salt}, {octaves}, {scale:?} * zoom)")
+                }
+                Field::Dots {
+                    scale,
+                    radius,
+                    density,
+                    stretch,
+                    velocity,
+                    drift,
+                    parallax,
+                } => {
+                    let (step, period) = lattice(*scale, target, self.style.scale);
+                    let length = velocity[0].hypot(velocity[1]);
+                    let axis = if length > 0.0 && *stretch != 1.0 {
+                        velocity.map(|v| v / length)
+                    } else {
+                        [0.0, 1.0]
+                    };
+                    format!(
+                        "dg_dots(({}) / {step}, {period}, {salt}, {:?}, {density:?}, {scale:?} * zoom, {}, {stretch:?})",
+                        coords(*velocity, *drift, *parallax),
+                        radius / scale,
+                        vec2(axis)
+                    )
+                }
+                Field::Motion { speed, zoom_speed } if matches!(target, Target::Canvas) => {
+                    pan = true;
+                    zoom = true;
+                    format!(
+                        "smoothstep(0.0, 1.0, length(pan * zoom / {speed:?}) + abs(zoomSpeed / {zoom_speed:?}))"
+                    )
+                }
+                Field::Motion { .. } => "0.0".to_owned(),
+                Field::Contours {
+                    source,
+                    count,
+                    width,
+                } => format!("dg_contours({}, {count:?}, {width:?})", id(source)),
+                Field::Ramp {
+                    source,
+                    low,
+                    high,
+                    invert,
+                } => {
+                    let prefix = if *invert { "1.0 - " } else { "" };
+                    format!("{prefix}smoothstep({low:?}, {high:?}, {})", id(source))
+                }
+                Field::Mix { a, b, weight } => format!("mix({}, {}, {weight:?})", id(a), id(b)),
+            };
+            let (lo, hi) = ranges[name];
+            let mut guards = Vec::new();
+            if lo > 0.0 {
+                guards.push(format!("zoom > {lo:?}"));
+            }
+            if hi.is_finite() {
+                guards.push(format!("zoom < {hi:?}"));
+            }
+            if guards.is_empty() {
+                writeln!(gl, "    float {} = {expr};", id(name))?;
+            } else {
+                writeln!(gl, "    float {} = 0.0;", id(name))?;
+                writeln!(
+                    gl,
+                    "    if ({}) {} = {expr};",
+                    guards.join(" && "),
+                    id(name)
+                )?;
+            }
+        }
+        writeln!(
+            gl,
+            "    vec3 c = {};\n    vec3 paint;\n    float span;",
+            rgb(&self.background)?
+        )?;
+        for l in &self.layers {
+            let field = id(&l.field);
+            writeln!(gl, "    paint = {};", rgb(&l.stops[0].1)?)?;
+            let narrow = l.stops.windows(2).any(|p| p[1].0 - p[0].0 < 0.03);
+            if narrow {
+                writeln!(
+                    gl,
+                    "#ifdef DG_DERIVATIVES\n    span = max(0.0005, fwidth({field}));\n#else\n    span = 0.0005;\n#endif"
+                )?;
+            }
+            for pair in l.stops.windows(2) {
+                let (lo, hi) = (pair[0].0, pair[1].0);
+                let col = rgb(&pair[1].1)?;
+                if narrow {
+                    let previous = rgb(&pair[0].1)?;
+                    writeln!(
+                        gl,
+                        "    paint += ({col} - {previous}) * dg_band({lo:?}, {hi:?}, {field}, span);"
+                    )?;
+                } else {
+                    writeln!(
+                        gl,
+                        "    paint = mix(paint, {col}, smoothstep({lo:?}, {hi:?}, {field}));"
+                    )?;
+                }
+            }
+            let blend = match l.blend {
+                Blend::Normal => "paint",
+                Blend::Multiply => "c*paint",
+                Blend::Screen => "c + paint*(1.0-c)",
+                Blend::Add => "min(c+paint,vec3(1.0))",
+            };
+            let mask = l.mask.as_deref().map(id).unwrap_or("1.0");
+            let fade = match l.fade_in {
+                Some([low, high]) => {
+                    format!(" * smoothstep(log2({low:?}), log2({high:?}), log2(zoom))")
+                }
+                None => String::new(),
+            };
+            writeln!(
+                gl,
+                "    c = mix(c, {blend}, {mask} * {:?}{fade});",
+                l.opacity
+            )?;
+        }
+        if matches!(target, Target::Canvas) {
+            if !self.zones.is_empty() || self.halo.is_some() {
+                gl.push_str("    p = world;\n");
+            }
+            for z in &self.zones {
+                let d = frame(z.center, z.size);
+                writeln!(
+                    gl,
+                    "    {{ float d = {d}; c = mix(c, {}, 0.11*(1.0-smoothstep(-80.0,100.0,d)) + 0.28*exp(-abs(d)*0.45)); }}",
+                    rgb(&z.tint)?
+                )?;
+            }
+            if let Some(h) = &self.halo {
+                let mut visible: Vec<_> = windows
+                    .iter()
+                    .filter(|w| !w.is_widget && !w.suspended)
+                    .collect();
+                visible.sort_by_key(|w| (!w.is_focused, w.id));
+                for w in visible.into_iter().take(32).rev() {
+                    let d = frame(w.position, w.size);
+                    let tint = rgb(if w.is_focused { &h.focus } else { &h.color })?;
+                    writeln!(
+                        gl,
+                        "    {{ float d = abs({d}); c = mix(c, {tint}, {:?} * (0.65*exp(-3.0*d/{:?}) + 0.35*exp(-d*0.4))); }}",
+                        h.opacity, h.radius
+                    )?;
+                }
+            }
+        }
+        if styled {
+            gl.push_str("    c = dg_grade(c);\n");
+        }
+        gl.push_str("    return clamp(c,0.0,1.0);\n}\n");
+        gl.push_str("\nvec3 dg_view(vec2 p, float t, vec2 pan, float zoomSpeed, float zoom, vec2 cameraCenter) {\n    return dg_paint(p,t,pan,zoomSpeed,zoom,cameraCenter,p);\n}\n");
+        gl.push_str("\nvec3 dg_scene(vec2 p, float t, vec2 pan, float zoomSpeed) {\n    return dg_view(p,t,pan,zoomSpeed,1.0,vec2(0.0));\n}\n");
+        Ok(Program {
+            functions: gl,
+            animated: animated && (interactive || self.style.speed > 0.0),
+            pan,
+            zoom,
+            view_zoom: canvas,
+            parallax,
+            panorama,
+        })
+    }
+}
