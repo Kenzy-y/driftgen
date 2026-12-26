@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>DriftGen · Редактор обоев</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/editor.js"></script>
+</head>
+<body>
+  <a class="skip" href="#preview">К предпросмотру</a>
+  <header>
+    <h1><img src="/logo.svg" width="38" height="38" alt="">DriftGen</h1>
+    <span class="subtitle">Редактор обоев</span>
+    <div class="actions">
+      <button id="help" class="icon" aria-label="Управление и горячие клавиши" title="Управление и горячие клавиши (?)" data-icon="keyboard"></button>
+      <button id="export" class="secondary" aria-haspopup="dialog" data-icon="download"><span>Экспорт</span><i data-icon="down"></i></button>
+      <button id="apply" class="accent" aria-haspopup="dialog" data-icon="monitor">Применить</button>
+    </div>
+  </header>
+  <main>
+    <div class="workspace">
+      <section id="stage" aria-label="Предпросмотр">
+        <canvas tabindex="0" id="preview" aria-label="Предпросмотр обоев. Стрелки перемещают камеру, плюс и минус меняют масштаб."></canvas>
+        <div class="overlay top">
+          <button class="glass" id="play" hidden></button>
+          <span class="glass status" id="mode" hidden></span>
+          <button class="glass icon" id="expand" data-icon="expand" aria-label="Развернуть холст" title="Развернуть холст (F)"></button>
+        </div>
+        <div class="overlay bottom">
+          <div class="caption">
+            <h2 id="name"></h2>
+            <div class="coords"><i data-icon="cross"></i><span id="coords">X 0 &nbsp; Y 0</span></div>
+          </div>
+          <div class="glass zoom">
+            <button class="icon" id="minus" data-icon="minus" aria-label="Отдалить" title="Отдалить (−)"></button>
+            <button id="zoom" title="Масштаб 100%">100%</button>
+            <button class="icon" id="plus" data-icon="plus" aria-label="Приблизить" title="Приблизить (+)"></button>
+            <button class="icon" id="home" data-icon="center" aria-label="В центр и масштаб 100%" title="Вернуть исходный вид (0)"></button>
+          </div>
+        </div>
+        <div id="loading" role="status">Загрузка сцены…</div>
+      </section>
+      <section class="library" aria-labelledby="galleryTitle">
+        <div class="row">
+          <h2 id="galleryTitle">Сцены <span id="position" aria-live="polite"></span></h2>
+          <div id="navigation">
+            <button id="allScenes" data-icon="grid" aria-haspopup="dialog">Все сцены</button>
+            <button id="previous" class="icon" data-icon="left" aria-label="Предыдущая сцена" title="Предыдущая сцена"></button>
+            <button id="next" class="icon" data-icon="right" aria-label="Следующая сцена" title="Следующая сцена"></button>
+          </div>
+        </div>
+        <div id="scenes"></div>
+      </section>
+    </div>
+    <aside aria-labelledby="settings">
+      <div class="row heading">
+        <h2 id="settings"><i data-icon="sliders"></i>Настройки</h2>
+        <button id="reset" data-icon="reset" title="Сбросить настройки этой сцены">Сбросить</button>
+      </div>
+      <section class="seed">
+        <label for="seed">Зерно генерации</label>
+        <div class="seed-row">
+          <div class="input"><i data-icon="hash"></i><input id="seed" inputmode="numeric" pattern="[0-9]{1,10}" maxlength="10" required autocomplete="off" aria-describedby="invalidSeed"></div>
+          <button id="random" data-icon="dice" aria-label="Случайное зерно" title="Случайное зерно (R)" class="secondary icon"></button>
+        </div>
+        <small id="invalidSeed" role="alert" hidden>Введи целое число от 0 до 4 294 967 295</small>
+        <div id="sizeControl"></div>
+      </section>
+      <section class="palettes">
+        <div class="row"><h3>Палитра</h3><span id="paletteName"></span></div>
+        <div id="palettes" role="group" aria-label="Цветовая палитра"></div>
+      </section>
+      <section class="section">
+        <h3><i data-icon="sun"></i>Цвет и свет</h3>
+        <div id="adjustments"></div>
+      </section>
+      <section class="section" id="animation">
+        <div class="row">
+          <h3><i data-icon="activity"></i><label for="animate">Анимация</label></h3>
+          <input type="checkbox" id="animate" role="switch" checked>
+        </div>
+        <div id="speedControl"></div>
+      </section>
+      <footer>
+        <i data-icon="mouse"></i>
+        <div>Тяни фон для перемещения.<br>Колесо меняет масштаб.</div>
+      </footer>
+    </aside>
+  </main>
+
+  <dialog id="galleryDialog" aria-labelledby="allTitle">
+    <form method="dialog" class="row">
+      <h2 id="allTitle">Все сцены</h2>
+      <button class="icon" data-icon="close" aria-label="Закрыть"></button>
+    </form>
+  </dialog>
+  <dialog id="exportDialog" aria-labelledby="exportTitle">
+    <form method="dialog">
+      <div class="row"><h2 id="exportTitle">Экспорт</h2><button class="icon" data-icon="close" aria-label="Закрыть"></button></div>
+      <button type="button" data-file="png" data-icon="image">PNG <span>Текущий кадр</span></button>
+      <button type="button" data-file="toml" data-icon="sliders">TOML <span>Сцена и настройки</span></button>
+      <button type="button" data-file="glsl" data-icon="code">GLSL <span>Шейдер для driftwm</span></button>
+    </form>
+  </dialog>
+  <dialog id="applyDialog" aria-labelledby="applyTitle">
+    <form method="dialog">
+      <div class="row"><h2 id="applyTitle">Применить фон в driftwm?</h2></div>
+      <p>Будут сохранены рисунок, цвета и настройки движения. Положение и масштаб камеры задаёт driftwm.</p>
+      <p>Вернуть исходный фон можно командой <code>driftgen restore</code>.</p>
+      <div class="actions">
+        <button class="secondary">Отмена</button>
+        <button type="button" class="accent" id="confirm" data-icon="check">Применить</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <form method="dialog">
+      <div class="row"><h2 id="helpTitle">Управление</h2><button class="icon" data-icon="close" aria-label="Закрыть"></button></div>
+      <dl>
+        <dt>Переместить камеру</dt><dd>Стрелки</dd>
+        <dt>Вернуться в центр</dt><dd>0</dd>
+        <dt>Масштаб</dt><dd>− / +</dd>
+        <dt>Развернуть холст</dt><dd>F</dd>
+        <dt>Выйти из просмотра</dt><dd>Esc</dd>
+        <dt>Пауза в превью</dt><dd>Пробел</dd>
+        <dt>Случайное зерно</dt><dd>R</dd>
+      </dl>
+      <p>Перетаскивай фон мышью или нажми на точку, чтобы переместить её в центр. Колесо меняет масштаб вокруг курсора.</p>
+    </form>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>
