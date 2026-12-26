@@ -1,0 +1,153 @@
+# Ночной ливень. За дождём движутся два слоя облаков и показывается луна.
+version = 1
+seed = 654
+background = "#09101a"
+panorama = true
+
+[fields.sky]
+kind = "horizon"
+level = -105
+width = 880
+amplitude = 0
+parallax = 0
+
+[fields.glow]
+kind = "radial"
+center = [305,-125]
+radius = 730
+
+[fields.moon]
+kind = "radial"
+center = [305,-125]
+radius = 73
+
+[fields.bank]
+kind = "clouds"
+scale = 780
+velocity = [-6.3,1.1]
+parallax = 0.17
+
+[fields.thick]
+kind = "ramp"
+source = "bank"
+low = 0.05
+high = 0.51
+
+[fields.foam]
+kind = "clouds"
+scale = 495
+velocity = [-12,0.93]
+parallax = 0.57
+
+[fields.shade]
+kind = "ramp"
+source = "foam"
+low = 0.06
+high = 0.78
+
+[fields.fog]
+kind = "horizon"
+level = 65
+width = 440
+amplitude = 0
+parallax = 0
+
+[fields.land]
+kind = "horizon"
+level = 223
+width = 3
+amplitude = 548
+scale = 720
+octaves = 7
+parallax = 0.6
+
+[fields.land2]
+kind = "horizon"
+level = 310
+width = 3
+amplitude = 540
+scale = 470
+octaves = 8
+parallax = 1.2
+
+[fields.far]
+kind = "dots"
+scale = 50
+radius = 11
+stretch = 11
+density = 0.83
+velocity = [-106,362]
+parallax = 0.81
+
+[fields.rain]
+kind = "dots"
+scale = 110
+radius = 26
+stretch = 17
+density = 0.76
+velocity = [-188,673]
+parallax = 1.6
+
+[[layers]]
+field = "sky"
+stops = [
+    [0, "#02051b"], [0.59, "#184966"], [0.9, "#25475d"],
+    [1, "#161939"]
+]
+
+[[layers]]
+field = "glow"
+blend = "screen"
+stops = [
+    [0, "#000000"], [0.32, "#13375e"], [0.73, "#389cae"],
+    [0.96, "#cbfdff"]
+]
+
+[[layers]]
+field = "moon"
+blend = "screen"
+stops = [[0, "#000000"], [0.03, "#b3dce6"], [0.79, "#ffffff"]]
+
+[[layers]]
+field = "bank"
+mask = "thick"
+stops = [
+    [0, "#0b182e"], [0.58, "#13253c"], [0.75, "#284e73"],
+    [0.83, "#5881a2"], [0.95, "#bfe9fb"]
+]
+
+[[layers]]
+field = "foam"
+mask = "shade"
+stops = [
+    [0, "#041225"], [0.61, "#0a162b"], [0.74, "#142340"],
+    [0.89, "#395469"], [1, "#5e7380"]
+]
+
+[[layers]]
+field = "fog"
+blend = "screen"
+opacity = 0.77
+stops = [[0, "#000000"], [0.65, "#285776"], [1, "#406887"]]
+
+[[layers]]
+field = "sky"
+mask = "land"
+stops = [[0, "#101728"], [0.73, "#071021"], [1, "#152f48"]]
+
+[[layers]]
+field = "sky"
+mask = "land2"
+stops = [[0, "#0b1321"], [1, "#040c1b"]]
+
+[[layers]]
+field = "far"
+blend = "screen"
+opacity = 0.58
+stops = [[0, "#000000"], [1, "#a9e2ff"]]
+
+[[layers]]
+field = "rain"
+blend = "screen"
+opacity = 0.63
+stops = [[0, "#000000"], [0.85, "#bcd5ef"]]

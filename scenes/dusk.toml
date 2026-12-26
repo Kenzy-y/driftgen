@@ -1,0 +1,119 @@
+# Персиковое небо с низким солнцем и быстро плывущими тенями.
+version = 1
+seed = 103
+background = "#09101a"
+panorama = true
+
+[fields.sky]
+kind = "horizon"
+level = 0
+width = 980
+amplitude = 0
+parallax = 0
+
+[fields.haze]
+kind = "radial"
+center = [288,42]
+radius = 760
+
+[fields.sun]
+kind = "radial"
+center = [288,42]
+radius = 122
+
+[fields.veil]
+kind = "clouds"
+scale = 570
+velocity = [3,-0.25]
+parallax = 0.21
+
+[fields.bank]
+kind = "clouds"
+scale = 695
+velocity = [6,0.68]
+parallax = 0.52
+
+[fields.layer]
+kind = "horizon"
+level = 195
+width = 440
+amplitude = 0
+parallax = 0
+
+[fields.blend]
+kind = "mix"
+a = "bank"
+b = "layer"
+weight = 0.54
+
+[fields.cloud]
+kind = "ramp"
+source = "blend"
+low = 0.34
+high = 0.54
+
+[fields.stars]
+kind = "dots"
+scale = 32
+radius = 2.5
+density = 0.4
+velocity = [0,0]
+parallax = 0.1
+
+[fields.night]
+kind = "ramp"
+source = "sky"
+low = 0.08
+high = 0.43
+invert = true
+
+[fields.grain]
+kind = "noise"
+scale = 2.8
+octaves = 1
+
+[[layers]]
+field = "sky"
+stops = [
+    [0, "#171e50"], [0.32, "#81578d"], [0.46, "#dd6680"],
+    [0.63, "#ff9f6b"], [0.81, "#ffc884"], [1, "#c05266"]
+]
+
+[[layers]]
+field = "stars"
+mask = "night"
+blend = "add"
+stops = [[0, "#000000"], [1, "#ffdca0"]]
+
+[[layers]]
+field = "haze"
+blend = "screen"
+stops = [[0, "#000000"], [0.55, "#fd5832"], [1, "#ffde87"]]
+
+[[layers]]
+field = "veil"
+blend = "screen"
+opacity = 0.59
+stops = [
+    [0, "#000000"], [0.53, "#804450"], [0.82, "#e17354"],
+    [1, "#ffc468"]
+]
+
+[[layers]]
+field = "sun"
+blend = "screen"
+stops = [[0, "#000000"], [0.018, "#ffffc7"], [0.95, "#fffdf7"]]
+
+[[layers]]
+field = "bank"
+mask = "cloud"
+stops = [
+    [0, "#4d3568"], [0.47, "#573066"], [0.61, "#8e4268"],
+    [0.76, "#d95a69"], [0.84, "#fa8d5d"], [0.95, "#ffda91"]
+]
+
+[[layers]]
+field = "grain"
+blend = "multiply"
+opacity = 0.08
+stops = [[0, "#311645"], [0.8, "#ffffff"]]

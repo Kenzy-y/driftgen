@@ -1,0 +1,137 @@
+# На дальнем плане виден шельф. При приближении проступают острова и прибой.
+version = 1
+seed = 792
+background = "#071421"
+
+[fields.gyre]
+kind = "noise"
+scale = 7800
+octaves = 4
+
+[fields.trench]
+kind = "noise"
+scale = 4300
+octaves = 4
+
+[fields.shelf]
+kind = "noise"
+scale = 6800
+octaves = 7
+warp = { x = "gyre", y = "trench", amount = 5900 }
+
+[fields.sounding]
+kind = "contours"
+source = "shelf"
+count = 24
+width = 0.078
+
+[fields.current]
+kind = "noise"
+scale = 480
+octaves = 4
+
+[fields.wind]
+kind = "noise"
+scale = 390
+octaves = 4
+
+[fields.height]
+kind = "noise"
+scale = 510
+octaves = 7
+warp = { x = "current", y = "wind", amount = 460 }
+
+[fields.isobaths]
+kind = "contours"
+source = "height"
+count = 41
+width = 0.118
+
+[fields.water]
+kind = "ramp"
+source = "height"
+low = 0.58
+high = 0.66
+invert = true
+
+[fields.grain]
+kind = "noise"
+scale = 3
+octaves = 2
+
+[fields.sand]
+parallax = 0.97
+kind = "dots"
+scale = 13
+density = 0.29
+radius = 2.0
+
+[[layers]]
+field = "shelf"
+stops = [
+    [0.18, "#061020"], [0.37, "#091932"], [0.48, "#0b293e"],
+    [0.57, "#113b4d"], [0.615, "#185660"], [0.65, "#316d70"],
+    [0.665, "#628c82"], [0.670, "#244653"], [0.705, "#0c1c2b"],
+    [0.81, "#181e2a"], [0.92, "#72523e"]
+]
+
+[[layers]]
+field = "sounding"
+mask = "shelf"
+blend = "screen"
+opacity = 0.27
+stops = [[0.0, "#000000"], [1.0, "#507e82"]]
+
+# На среднем плане остаётся цвет глубины без второго контура берега.
+[[layers]]
+field = "shelf"
+fade_in = [0.085, 0.21]
+stops = [
+    [0.18, "#061020"], [0.38, "#091932"], [0.49, "#0b293e"],
+    [0.63, "#134256"], [0.74, "#124054"], [0.85, "#121e31"]
+]
+
+[[layers]]
+field = "gyre"
+blend = "multiply"
+opacity = 0.65
+stops = [[0.1, "#3d5a77"], [0.70, "#ffffff"]]
+
+[[layers]]
+field = "height"
+fade_in = [0.122, 0.77]
+stops = [
+    [0.19, "#050f20"], [0.42, "#0b2338"], [0.53, "#0c3948"],
+    [0.601, "#155561"], [0.628, "#347e7e"], [0.639, "#81aca0"],
+    [0.644, "#98b6a4"], [0.651, "#122e37"], [0.68, "#081622"],
+    [0.755, "#162a30"], [0.82, "#7f5842"]
+]
+
+[[layers]]
+field = "isobaths"
+fade_in = [0.28, 0.94]
+mask = "water"
+blend = "screen"
+opacity = 0.33
+stops = [[0.0, "#000000"], [1.0, "#5ea8a1"]]
+
+[[layers]]
+field = "wind"
+fade_in = [0.21, 0.82]
+blend = "multiply"
+opacity = 0.6
+stops = [[0.20, "#294d72"], [0.66, "#ffffff"]]
+
+[[layers]]
+field = "height"
+mask = "sand"
+fade_in = [0.40, 0.95]
+blend = "add"
+stops = [[0.60, "#061015"], [0.65, "#fba263"], [0.73, "#6a4130"]]
+
+[[layers]]
+field = "grain"
+fade_in = [0.5, 1.0]
+blend = "screen"
+opacity = 0.11
+stops = [[0.22, "#000000"], [0.81, "#637673"]]

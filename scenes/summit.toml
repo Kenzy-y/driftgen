@@ -1,0 +1,141 @@
+# Рассвет в горах. У каждого хребта своя глубина и свой профиль.
+version = 1
+seed = 267
+background = "#09101a"
+panorama = true
+
+[fields.sky]
+kind = "horizon"
+level = -135
+width = 790
+amplitude = 0
+parallax = 0
+
+[fields.glow]
+kind = "radial"
+center = [-320,-148]
+radius = 560
+
+[fields.sun]
+kind = "radial"
+center = [-320,-148]
+radius = 86
+
+[fields.high]
+kind = "clouds"
+scale = 445
+velocity = [2.8,-0.4]
+parallax = 0.09
+
+[fields.snow]
+kind = "horizon"
+level = -35
+width = 2.4
+amplitude = 505
+scale = 610
+octaves = 8
+parallax = 0.21
+
+[fields.middle]
+kind = "horizon"
+level = 26
+width = 3.8
+amplitude = 490
+scale = 470
+octaves = 8
+parallax = 0.45
+
+[fields.near]
+kind = "horizon"
+level = 140
+width = 3
+amplitude = 565
+scale = 730
+octaves = 7
+parallax = 0.82
+
+[fields.front]
+kind = "horizon"
+level = 282
+width = 2
+amplitude = 395
+scale = 560
+octaves = 8
+parallax = 1.3
+
+[fields.mist]
+kind = "clouds"
+scale = 290
+velocity = [6.7,0.35]
+parallax = 0.8
+
+[fields.paper]
+kind = "noise"
+scale = 3
+octaves = 1
+
+[[layers]]
+field = "sky"
+stops = [
+    [0, "#133964"], [0.27, "#476b98"], [0.51, "#ec9b91"],
+    [0.67, "#ffcb95"], [0.95, "#f6dfcc"]
+]
+
+[[layers]]
+field = "glow"
+blend = "screen"
+opacity = 0.77
+stops = [[0, "#000000"], [0.52, "#ff934f"], [1, "#ffef9f"]]
+
+[[layers]]
+field = "sun"
+blend = "screen"
+stops = [[0, "#000000"], [0.017, "#fffef7"], [0.4, "#fffef7"]]
+
+[[layers]]
+field = "high"
+blend = "screen"
+opacity = 0.32
+stops = [[0, "#000000"], [0.62, "#af7571"], [1, "#ffd8b1"]]
+
+[[layers]]
+field = "sky"
+mask = "snow"
+stops = [
+    [0, "#293453"], [0.53, "#4e6684"], [0.82, "#a9adb7"],
+    [1, "#fcd2bd"]
+]
+
+[[layers]]
+field = "sky"
+mask = "middle"
+stops = [
+    [0, "#202347"], [0.61, "#334365"], [0.84, "#6788a1"],
+    [1, "#93acb6"]
+]
+
+[[layers]]
+field = "sky"
+mask = "near"
+stops = [
+    [0, "#131f39"], [0.72, "#172f4a"], [0.86, "#214b67"],
+    [1, "#486684"]
+]
+
+[[layers]]
+field = "mist"
+mask = "near"
+blend = "screen"
+opacity = 0.23
+stops = [[0, "#000000"], [0.55, "#193847"], [1, "#8f7264"]]
+
+[[layers]]
+field = "sky"
+mask = "front"
+stops = [[0, "#101426"], [0.83, "#111d31"], [1, "#0a1729"]]
+
+[[layers]]
+field = "paper"
+blend = "multiply"
+opacity = 0.08
+stops = [[0, "#402953"], [0.9, "#fffefa"]]

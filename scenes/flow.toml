@@ -1,0 +1,116 @@
+# Шёлковые течения. Несколько уровней детализации движутся с разной скоростью.
+# На стоянке рисунок стабилен, u_time для этой сцены не нужен.
+version = 1
+seed = 84
+background = "#070f1c"
+
+[fields.dunes]
+kind = "noise"
+scale = 4900
+octaves = 4
+
+[fields.strata]
+kind = "noise"
+scale = 6900
+octaves = 4
+warp = { x = "dunes", y = "dunes", amount = 7900 }
+
+[fields.strands]
+kind = "contours"
+source = "strata"
+count = 28
+width = 0.095
+
+[fields.basin]
+kind = "noise"
+scale = 1150
+octaves = 2
+
+[fields.wind]
+kind = "noise"
+scale = 520
+octaves = 3
+
+[fields.river]
+kind = "noise"
+scale = 680
+octaves = 4
+warp = { x = "basin", y = "wind", amount = 1180 }
+
+[fields.thread]
+kind = "contours"
+source = "river"
+count = 54
+width = 0.14
+
+[fields.mist]
+kind = "ramp"
+source = "river"
+low = 0.43
+high = 0.66
+
+[fields.embers]
+kind = "dots"
+scale = 21
+density = 0.32
+radius = 2.4
+drift = 1.0
+
+[fields.speed]
+kind = "motion"
+speed = 1750
+zoom_speed = 1.65
+
+[[layers]]
+field = "strata"
+stops = [
+    [0.10, "#080d19"], [0.36, "#19243d"], [0.46, "#0b1325"],
+    [0.58, "#0b2a3a"], [0.66, "#19505d"], [0.73, "#426961"],
+    [0.756, "#97734e"], [0.77, "#4f3831"], [0.88, "#201726"]
+]
+
+[[layers]]
+field = "strands"
+mask = "dunes"
+blend = "screen"
+opacity = 0.38
+stops = [[0.0, "#000000"], [1.0, "#619687"]]
+
+[[layers]]
+field = "river"
+fade_in = [0.09, 0.62]
+stops = [
+    [0.10, "#080d19"], [0.28, "#121931"], [0.34, "#1c2a48"],
+    [0.46, "#0b172a"], [0.54, "#0a2939"], [0.627, "#185866"],
+    [0.69, "#367a7a"], [0.724, "#669588"], [0.75, "#a8ac86"],
+    [0.756, "#e5ba79"], [0.766, "#835442"], [0.85, "#331e2b"]
+]
+
+[[layers]]
+field = "basin"
+blend = "multiply"
+opacity = 0.7
+stops = [[0.10, "#554865"], [0.65, "#f7ffff"]]
+
+[[layers]]
+field = "thread"
+fade_in = [0.26, 0.85]
+mask = "mist"
+blend = "screen"
+opacity = 0.3
+stops = [[0.0, "#000000"], [1.0, "#74aba4"]]
+
+# При движении лишь слегка теплеют нити.
+[[layers]]
+field = "thread"
+mask = "speed"
+blend = "screen"
+fade_in = [0.4, 0.9]
+opacity = 0.045
+stops = [[0.0, "#000000"], [1.0, "#eaa567"]]
+
+[[layers]]
+field = "embers"
+fade_in = [0.3, 0.65]
+blend = "add"
+stops = [[0.0, "#000000"], [0.72, "#e79856"]]

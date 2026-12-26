@@ -1,0 +1,71 @@
+# Неподвижные грани цветного стекла с мягким параллаксом второго слоя.
+version = 1
+seed = 159
+background = "#09101a"
+panorama = true
+
+[fields.glass]
+kind = "cells"
+scale = 169
+metric = "facet"
+velocity = [0,0]
+parallax = 0.65
+
+[fields.prism]
+kind = "cells"
+scale = 252
+metric = "facet"
+velocity = [0,0]
+parallax = 0.78
+
+[fields.light]
+kind = "noise"
+scale = 890
+octaves = 2
+velocity = [0,0]
+parallax = 0.18
+
+[fields.crystal]
+kind = "noise"
+scale = 229
+octaves = 3
+
+[fields.grain]
+kind = "noise"
+scale = 3
+octaves = 1
+
+[[layers]]
+field = "glass"
+stops = [
+    [0, "#081422"], [0.19, "#122041"], [0.36, "#1b3257"],
+    [0.48, "#4f4881"], [0.65, "#395b87"], [0.72, "#207889"],
+    [0.92, "#75e2c6"]
+]
+
+[[layers]]
+field = "prism"
+blend = "screen"
+opacity = 0.8
+stops = [
+    [0, "#050412"], [0.21, "#170c26"], [0.47, "#190e2a"],
+    [0.64, "#821c67"], [0.86, "#f39170"], [1, "#fffca1"]
+]
+
+[[layers]]
+field = "light"
+blend = "multiply"
+opacity = 0.96
+stops = [[0, "#170e43"], [0.62, "#adbce9"], [0.85, "#fff7cf"]]
+
+[[layers]]
+field = "crystal"
+blend = "multiply"
+opacity = 0.32
+stops = [[0, "#212141"], [0.65, "#c28fab"], [1, "#f9e1d3"]]
+
+[[layers]]
+field = "grain"
+blend = "multiply"
+opacity = 0.064
+stops = [[0, "#0e141b"], [0.85, "#ffffff"]]

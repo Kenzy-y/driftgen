@@ -1,0 +1,104 @@
+# Свет по кромке ткани. У складок всего две октавы, волокна следуют их форме.
+version = 1
+seed = 535
+background = "#070c15"
+
+[fields.breeze]
+kind = "noise"
+scale = 6100
+octaves = 2
+velocity = [4.5, 2.0]
+
+[fields.horizon]
+kind = "noise"
+scale = 7400
+octaves = 2
+warp = { x = "breeze", y = "breeze", amount = 14500 }
+velocity = [-2.0, 3.0]
+
+[fields.warp]
+kind = "noise"
+scale = 1230
+octaves = 2
+velocity = [3.1, -0.5]
+
+[fields.weft]
+kind = "noise"
+scale = 1110
+octaves = 1
+velocity = [1.0, 1.2]
+
+[fields.silk]
+kind = "noise"
+scale = 1060
+octaves = 2
+warp = { x = "warp", y = "weft", amount = 1850 }
+velocity = [-1.6, 0.9]
+
+[fields.thread]
+kind = "contours"
+source = "silk"
+count = 210
+width = 0.11
+
+[fields.glints]
+kind = "dots"
+scale = 28
+density = 0.31
+radius = 1.8
+parallax = 0.953
+
+[fields.grain]
+kind = "noise"
+scale = 2.5
+octaves = 1
+
+[[layers]]
+field = "horizon"
+stops = [
+    [0.09, "#081120"], [0.325, "#153d4f"], [0.39, "#09121e"],
+    [0.475, "#114454"], [0.529, "#268681"], [0.571, "#8bcabb"],
+    [0.58, "#203d45"], [0.63, "#131826"], [0.694, "#aa6148"],
+    [0.723, "#f5bc80"], [0.731, "#623939"], [0.88, "#110f1b"]
+]
+
+[[layers]]
+field = "silk"
+fade_in = [0.088, 0.49]
+stops = [
+    [0.04, "#050812"], [0.25, "#152337"], [0.33, "#172f3d"],
+    [0.36, "#0a1927"], [0.39, "#09131f"], [0.46, "#091929"],
+    [0.525, "#114c56"], [0.58, "#208e8a"], [0.61, "#78d3c3"],
+    [0.62, "#dae7c8"], [0.623, "#386266"], [0.648, "#121f2b"],
+    [0.684, "#211c29"], [0.714, "#894834"], [0.735, "#e38751"],
+    [0.745, "#f6ca83"], [0.748, "#ffe8bb"], [0.751, "#ad5337"],
+    [0.78, "#4c2b2f"], [0.85, "#14121f"]
+]
+
+[[layers]]
+field = "weft"
+blend = "multiply"
+fade_in = [0.12, 0.65]
+opacity = 0.86
+stops = [[0.10, "#263448"], [0.6, "#ffffff"]]
+
+[[layers]]
+field = "thread"
+fade_in = [0.23, 0.7]
+blend = "screen"
+mask = "warp"
+opacity = 0.29
+stops = [[0.0, "#000000"], [1.0, "#acd7cd"]]
+
+[[layers]]
+field = "glints"
+fade_in = [0.31, 0.78]
+blend = "add"
+stops = [[0.0, "#000000"], [0.74, "#fac380"]]
+
+[[layers]]
+field = "grain"
+fade_in = [0.48, 1.0]
+blend = "screen"
+opacity = 0.17
+stops = [[0.18, "#000000"], [0.85, "#999382"]]

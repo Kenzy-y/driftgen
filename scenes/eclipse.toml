@@ -1,0 +1,121 @@
+# Тёмный диск планеты в золотой короне. Звёзды дрейфуют на двух глубинах.
+version = 1
+seed = 922
+background = "#09101a"
+panorama = true
+
+[fields.corona]
+kind = "radial"
+center = [155,-37]
+radius = 630
+
+[fields.planet]
+kind = "radial"
+center = [155,-37]
+radius = 280
+
+[fields.rim]
+kind = "radial"
+center = [146,-44]
+radius = 324
+
+[fields.umbra]
+kind = "ramp"
+source = "planet"
+low = 0
+high = 0.008
+
+[fields.gas]
+kind = "noise"
+scale = 344
+octaves = 6
+velocity = [0.8,-0.4]
+parallax = 0.13
+
+[fields.nebula]
+kind = "noise"
+scale = 460
+octaves = 6
+velocity = [1.6,0.4]
+parallax = 0.27
+warp = {x = "gas",y = "gas",amount = 910}
+
+[fields.constellations]
+kind = "dots"
+scale = 17
+radius = 1.5
+density = 0.56
+velocity = [0.09,0.04]
+parallax = 0.35
+
+[fields.stars]
+kind = "dots"
+scale = 50
+radius = 3.5
+density = 0.55
+velocity = [0.3,0.1]
+parallax = 0.71
+
+[fields.shadow]
+kind = "noise"
+scale = 109
+octaves = 6
+velocity = [0.5,0]
+parallax = 0
+
+[[layers]]
+field = "nebula"
+stops = [
+    [0, "#020408"], [0.4, "#070d19"], [0.58, "#14172a"],
+    [0.69, "#42293a"], [0.86, "#986449"]
+]
+
+[[layers]]
+field = "gas"
+blend = "multiply"
+opacity = 0.64
+stops = [[0, "#0a0a13"], [0.78, "#fff1db"]]
+
+[[layers]]
+field = "constellations"
+blend = "add"
+opacity = 0.7
+stops = [[0, "#000000"], [0.72, "#b4dfff"]]
+
+[[layers]]
+field = "stars"
+blend = "add"
+stops = [[0, "#000000"], [0.65, "#ffe1ba"]]
+
+[[layers]]
+field = "corona"
+mask = "gas"
+blend = "screen"
+opacity = 0.92
+stops = [
+    [0, "#000000"], [0.22, "#190c08"], [0.47, "#693411"],
+    [0.55, "#fa8038"], [0.6, "#ffdd95"]
+]
+
+[[layers]]
+field = "rim"
+blend = "screen"
+stops = [
+    [0, "#000000"], [0.07, "#9c4116"], [0.126, "#ffbd61"],
+    [0.144, "#fffbe2"]
+]
+
+[[layers]]
+field = "planet"
+mask = "umbra"
+stops = [
+    [0, "#ffffe3"], [0.008, "#ef964a"], [0.018, "#382437"],
+    [0.05, "#101122"], [0.21, "#03050e"], [0.98, "#020208"]
+]
+
+[[layers]]
+field = "shadow"
+mask = "umbra"
+blend = "screen"
+opacity = 0.24
+stops = [[0, "#000000"], [0.88, "#202334"]]

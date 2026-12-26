@@ -1,0 +1,119 @@
+# Огни вечернего города в расфокусе. Каждый план движется со своей скоростью.
+version = 1
+seed = 763
+background = "#09101a"
+panorama = true
+
+[fields.dust]
+kind = "noise"
+scale = 630
+octaves = 3
+velocity = [0.6,-1]
+parallax = 0.17
+
+[fields.zone]
+kind = "noise"
+scale = 430
+octaves = 3
+velocity = [-2,0.4]
+parallax = 0.24
+
+[fields.brass]
+kind = "cells"
+scale = 207
+metric = "distance"
+velocity = [2,-2.5]
+parallax = 0.44
+
+[fields.rose]
+kind = "cells"
+scale = 300
+metric = "distance"
+velocity = [0.5,-4.2]
+parallax = 0.56
+
+[fields.ice]
+kind = "cells"
+scale = 325
+metric = "distance"
+velocity = [-2,-1.2]
+parallax = 0.81
+
+[fields.warm]
+kind = "ramp"
+source = "zone"
+low = 0.4
+high = 0.67
+
+[fields.cool]
+kind = "ramp"
+source = "dust"
+low = 0.26
+high = 0.6
+invert = true
+
+[fields.far]
+kind = "dots"
+scale = 71
+radius = 8
+density = 0.35
+velocity = [-0.5,-0.88]
+parallax = 0.32
+
+[fields.near]
+kind = "dots"
+scale = 46
+radius = 2.5
+density = 0.4
+velocity = [0.5,-5]
+parallax = 0.92
+
+[[layers]]
+field = "dust"
+stops = [
+    [0, "#04203d"], [0.33, "#09102c"], [0.53, "#1e102e"],
+    [0.65, "#4b1231"], [0.82, "#913e37"]
+]
+
+[[layers]]
+field = "far"
+blend = "screen"
+opacity = 0.63
+stops = [[0, "#000000"], [1, "#f9ce95"]]
+
+[[layers]]
+field = "brass"
+mask = "warm"
+blend = "screen"
+opacity = 0.93
+stops = [
+    [0, "#ca742a"], [0.15, "#e88b3b"], [0.179, "#ffbd6d"],
+    [0.205, "#bd5a31"], [0.25, "#361f0c"], [0.37, "#000000"]
+]
+
+[[layers]]
+field = "ice"
+mask = "cool"
+blend = "screen"
+opacity = 0.87
+stops = [
+    [0, "#115589"], [0.24, "#146aa8"], [0.26, "#6dd5de"],
+    [0.28, "#235888"], [0.31, "#113063"], [0.43, "#000000"]
+]
+
+[[layers]]
+field = "rose"
+mask = "dust"
+blend = "screen"
+opacity = 0.73
+stops = [
+    [0, "#af1d53"], [0.21, "#ca225c"], [0.24, "#f13d64"],
+    [0.254, "#fa8d84"], [0.279, "#791033"], [0.39, "#000000"]
+]
+
+[[layers]]
+field = "near"
+mask = "warm"
+blend = "add"
+opacity = 0.74
+stops = [[0, "#000000"], [0.69, "#ffce91"]]

@@ -1,0 +1,12 @@
+{
+  "Ok": {
+    "State": {
+      "windows": [
+        {"id": 3, "app_id": "foot", "position": [360, -500], "size": [1120, 743], "is_focused": true, "is_widget": false, "suspended": false, "mode": "Normal"},
+        {"id": 2, "app_id": "dev.zed.Zed", "position": [-180, 400], "size": [1230, 1510], "is_focused": false, "is_widget": false, "suspended": false, "mode": "Normal"},
+        {"id": 4, "app_id": "foot", "position": [-1300, -320], "size": [1120, 743], "is_focused": false, "is_widget": false, "suspended": false, "mode": "Normal"},
+        {"id": 5, "app_id": "firefox", "position": [820, 400], "size": [2200, 1510], "is_focused": false, "is_widget": false, "suspended": false, "mode": "Normal"}
+      ]
+    }
+  }
+}

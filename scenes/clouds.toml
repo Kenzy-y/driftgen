@@ -1,0 +1,89 @@
+# Кучевые облака на разных высотах. Тёплая подсветка верхнего края.
+version = 1
+seed = 415
+background = "#09101a"
+panorama = true
+
+[fields.sky]
+kind = "horizon"
+level = 0
+width = 1080
+amplitude = 0
+parallax = 0
+
+[fields.glow]
+kind = "radial"
+center = [-395,-225]
+radius = 780
+
+[fields.high]
+kind = "clouds"
+scale = 570
+velocity = [4.3,0.8]
+parallax = 0.24
+
+[fields.low]
+kind = "clouds"
+scale = 475
+velocity = [8.2,-0.5]
+parallax = 0.65
+
+[fields.lower]
+kind = "horizon"
+level = 185
+width = 430
+amplitude = 0
+parallax = 0
+
+[fields.drift]
+kind = "mix"
+a = "low"
+b = "lower"
+weight = 0.42
+
+[fields.cap]
+kind = "ramp"
+source = "drift"
+low = 0.415
+high = 0.58
+
+[fields.grain]
+kind = "noise"
+scale = 3
+octaves = 1
+
+[[layers]]
+field = "sky"
+stops = [
+    [0, "#143575"], [0.37, "#327ebc"], [0.73, "#9bcfe3"],
+    [1, "#fadcbf"]
+]
+
+[[layers]]
+field = "glow"
+blend = "screen"
+opacity = 0.5
+stops = [[0, "#000000"], [0.81, "#ffe0b0"], [1, "#ffefcc"]]
+
+[[layers]]
+field = "high"
+blend = "screen"
+opacity = 0.3
+stops = [
+    [0, "#000000"], [0.22, "#455576"], [0.48, "#b5d2f3"],
+    [0.85, "#ffe8ce"], [1, "#fffefa"]
+]
+
+[[layers]]
+field = "low"
+mask = "cap"
+stops = [
+    [0, "#91badf"], [0.36, "#8dadd3"], [0.5, "#bfd2eb"],
+    [0.69, "#e2ebf5"], [0.82, "#fff5db"], [0.96, "#fffef4"]
+]
+
+[[layers]]
+field = "grain"
+blend = "multiply"
+opacity = 0.08
+stops = [[0, "#8597aa"], [0.9, "#ffffff"]]

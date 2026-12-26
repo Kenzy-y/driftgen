@@ -1,0 +1,105 @@
+# Каустика на мелководье. Две сетки бликов медленно расходятся.
+version = 1
+seed = 327
+background = "#09101a"
+panorama = true
+
+[fields.currents]
+kind = "noise"
+scale = 780
+octaves = 4
+velocity = [2.1,1.1]
+parallax = 0.32
+
+[fields.bank]
+kind = "noise"
+scale = 330
+octaves = 4
+velocity = [0.6,-0.85]
+parallax = 0.42
+
+[fields.depth]
+kind = "noise"
+scale = 730
+octaves = 5
+velocity = [1.15,0.12]
+parallax = 0.5
+warp = {x = "currents",y = "bank",amount = 620}
+
+[fields.first]
+kind = "noise"
+scale = 122
+octaves = 3
+velocity = [4.3,-1.7]
+parallax = 0.85
+
+[fields.second]
+kind = "noise"
+scale = 143
+octaves = 3
+velocity = [-3.4,0.7]
+parallax = 0.92
+
+[fields.ripple]
+kind = "cells"
+scale = 140
+metric = "edge"
+velocity = [1.9,-1.1]
+parallax = 0.87
+warp = {x = "first",y = "second",amount = 106}
+
+[fields.echo]
+kind = "cells"
+scale = 167
+metric = "edge"
+velocity = [-2,1.6]
+parallax = 0.84
+warp = {x = "second",y = "first",amount = 123}
+
+[fields.shallows]
+kind = "ramp"
+source = "depth"
+low = 0.14
+high = 0.79
+
+[fields.spray]
+kind = "dots"
+scale = 31
+radius = 2.7
+density = 0.35
+velocity = [2.1,1.2]
+parallax = 1.3
+
+[[layers]]
+field = "depth"
+stops = [
+    [0, "#031124"], [0.32, "#063757"], [0.48, "#076877"],
+    [0.64, "#149894"], [0.79, "#6dc9a9"], [1, "#e0ecc3"]
+]
+
+[[layers]]
+field = "echo"
+mask = "shallows"
+blend = "screen"
+opacity = 0.5
+stops = [
+    [0, "#76ead6"], [0.035, "#398595"], [0.14, "#122836"],
+    [0.28, "#000203"]
+]
+
+[[layers]]
+field = "ripple"
+mask = "shallows"
+blend = "screen"
+opacity = 0.82
+stops = [
+    [0, "#e9fff1"], [0.012, "#9ddfdc"], [0.048, "#29758c"],
+    [0.12, "#0b2e3b"], [0.3, "#000000"]
+]
+
+[[layers]]
+field = "spray"
+mask = "shallows"
+blend = "add"
+opacity = 0.72
+stops = [[0, "#000000"], [0.81, "#e8ffd1"]]
