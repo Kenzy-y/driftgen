@@ -8,6 +8,7 @@
 
 Сцена в TOML → один шейдер GLSL ES → фон, который движется вместе с камерой
 
+[![CI](https://github.com/TheNofis/driftgen/actions/workflows/ci.yml/badge.svg)](https://github.com/TheNofis/driftgen/actions/workflows/ci.yml)
 ![Rust 2024](https://img.shields.io/badge/Rust-2024-f74c00?logo=rust&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-Wayland-1793d1?logo=linux&logoColor=white)
 ![GLSL ES](https://img.shields.io/badge/GLSL-ES-5586a4?logo=opengl&logoColor=white)
@@ -29,7 +30,23 @@
 
 ## Быстрый старт
 
-Понадобятся Linux, Rust 1.85+, pkg-config, libEGL и Mesa. Редактор и экспорт работают сами по себе, для установки фона нужен запущенный driftwm.
+Понадобятся Linux, libEGL и Mesa. Редактор и экспорт работают сами по себе, для установки фона нужен запущенный driftwm.
+
+### Готовая сборка
+
+Скачай `driftgen-x86_64-linux.tar.gz` со страницы [Releases](https://github.com/TheNofis/driftgen/releases/latest). Сборка для x86_64 с glibc 2.39 или новее.
+
+```bash
+tar -xzf driftgen-x86_64-linux.tar.gz
+cd driftgen-x86_64-linux
+./driftgen ui
+```
+
+В архиве лежат бинарник, сцены и примеры. В командах ниже вместо `./target/release/driftgen` пиши `./driftgen`.
+
+### Из исходников
+
+Дополнительно нужны Rust 1.88+ и pkg-config.
 
 ```bash
 git clone https://github.com/TheNofis/driftgen.git
@@ -185,6 +202,8 @@ stops = [[0.35, "#0b1026"], [0.6, "#6954ab"], [0.9, "#ffe6ef"]]
 ```bash
 cargo test --workspace --locked
 ```
+
+CI собирает и тестирует каждый push в `main`. Чтобы выпустить релиз, обнови `version` в `Cargo.toml` и `Cargo.lock`, закоммить и запушь тег с той же версией, например `v0.1.0`.
 
 | Путь | Содержимое |
 | --- | --- |
