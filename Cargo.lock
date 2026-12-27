@@ -55,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "driftgen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "driftgen-core",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "driftgen-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "serde",
