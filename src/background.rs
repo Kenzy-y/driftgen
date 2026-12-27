@@ -18,11 +18,15 @@ fn config_dir() -> Result<PathBuf> {
     Ok(dir.join("driftwm"))
 }
 
-fn managed(path: &Path) -> Result<Item> {
+fn managed(doc: &DocumentMut, path: &Path) -> Result<Item> {
     let mut bg = Table::new();
     bg["type"] = value("shader");
     bg["path"] = value(path.to_str().context("путь должен быть в UTF-8")?);
-    bg["animate_fps"] = value(30);
+    bg["animate_fps"] = doc
+        .get("background")
+        .and_then(|old| old.get("animate_fps"))
+        .cloned()
+        .unwrap_or_else(|| value(30));
     Ok(Item::Table(bg))
 }
 
@@ -81,7 +85,7 @@ pub fn set(shader: Option<&str>) -> Result<()> {
                 "уже есть резервная копия {}. Проверь секцию [background]",
                 backup.display()
             );
-            doc["background"] = managed(&output)?;
+            doc["background"] = managed(&doc, &output)?;
         }
         if !installed {
             write(&output, |f| Ok(f.write_all(shader.as_bytes())?))?;
@@ -133,4 +137,25 @@ pub fn set(shader: Option<&str>) -> Result<()> {
     }
     ipc::reload().context("файлы сохранены, но не удалось вызвать reload-config")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_configured_fps() -> Result<()> {
+        for (config, fps) in [
+            ("", 30),
+            ("[background]\ntype = \"shader\"", 30),
+            ("[background]\nanimate_fps = 60", 60),
+            ("background = { animate_fps = 60 }", 60),
+        ] {
+            let mut doc: DocumentMut = config.parse()?;
+            doc["background"] = managed(&doc, Path::new("/active.glsl"))?;
+            let doc: DocumentMut = doc.to_string().parse()?;
+            assert_eq!(doc["background"]["animate_fps"].as_integer(), Some(fps));
+        }
+        Ok(())
+    }
 }
