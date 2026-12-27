@@ -46,7 +46,15 @@ impl Program {
                 fallback
             }
         };
-        let time = input(self.animated, "float", "u_time", "0.0");
+        input(self.animated, "float", "u_time", "");
+        // The compositor clock never resets. After days of uptime velocity * t is
+        // too large for a float and rain turns into blocks.
+        // shortcut: the scene jumps once per 4096 s, use periodic offsets if it is noticeable.
+        let time = if self.animated {
+            "mod(u_time, 4096.0)"
+        } else {
+            "0.0"
+        };
         let pan = input(self.pan, "vec2", "u_camera_velocity", "vec2(0.0)");
         let zoom_speed = input(self.zoom, "float", "u_zoom_velocity", "0.0");
         let zoom = input(self.view_zoom, "float", "u_zoom", "1.0");

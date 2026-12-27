@@ -368,6 +368,21 @@ mod tests {
             pixels(&source, View { time: 30.0, ..view })?
         );
 
+        // Days of compositor uptime must not degrade fast fields to blocks.
+        let storm = Scene::parse(include_str!("../scenes/storm.toml"))?;
+        let source = storm.compile(Target::Canvas, &[])?.driftwm();
+        let uptime = 128.0 * 4096.0;
+        assert!(
+            pixels(&source, View { time: 15.0, ..view })?
+                == pixels(
+                    &source,
+                    View {
+                        time: uptime + 15.0,
+                        ..view
+                    }
+                )?
+        );
+
         let mut silk = Scene::parse(include_str!("../scenes/silk.toml"))?;
         silk.style.scale = 1.4;
         silk.style.speed = 0.0;
