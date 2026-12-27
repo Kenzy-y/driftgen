@@ -383,6 +383,33 @@ mod tests {
                 )?
         );
 
+        // Skipping hidden layers and settled octaves must not show in the picture.
+        let summit = Scene::parse(include_str!("../scenes/summit.toml"))?;
+        for scene in [&storm, &summit] {
+            let source = scene.compile(Target::Canvas, &[])?.driftwm();
+            let mut full = source.clone();
+            for (skip, never) in [
+                (" < 1.0) {", " <= 1.0) {"),
+                ("< -0.09) return", "< -9.0) return"),
+                ("|| abs(d) > ", "|| abs(d) > 9999.0 + "),
+            ] {
+                assert!(full.contains(skip), "{skip}");
+                full = full.replace(skip, never);
+            }
+            let view = View {
+                size: [640, 360],
+                origin: [-320.0, -180.0],
+                ..view
+            };
+            let fast = pixels(&source, view)?;
+            let error: usize = fast
+                .iter()
+                .zip(pixels(&full, view)?)
+                .map(|(a, b)| a.abs_diff(b) as usize)
+                .sum();
+            assert!(error < fast.len() / 100, "total error {error}");
+        }
+
         let mut silk = Scene::parse(include_str!("../scenes/silk.toml"))?;
         silk.style.scale = 1.4;
         silk.style.speed = 0.0;

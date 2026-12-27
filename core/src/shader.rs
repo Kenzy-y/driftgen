@@ -1,6 +1,6 @@
 use crate::{Blend, CellMetric, Field, Scene, Window, color};
 use anyhow::{Result, ensure};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 #[derive(Clone, Copy, Debug)]
@@ -129,6 +129,144 @@ fn frame(center: [i32; 2], size: [u32; 2]) -> String {
     format!("dg_frame(p, {center}, {half})")
 }
 
+impl crate::Layer {
+    fn narrow(&self) -> bool {
+        self.stops.windows(2).any(|p| p[1].0 - p[0].0 < 0.03)
+    }
+}
+
+/// Writes fields on demand and layers front to back, so that a pixel skips
+/// whatever an opaque layer hides.
+struct Body<'a> {
+    scene: &'a Scene,
+    ids: &'a BTreeMap<&'a str, String>,
+    /// Expression and zoom guards of every reachable field.
+    nodes: BTreeMap<&'a str, (String, Vec<String>)>,
+    done: BTreeSet<&'a str>,
+    gl: String,
+}
+
+impl<'a> Body<'a> {
+    /// Emit a field after its inputs. It stays zero where `mask` is zero.
+    fn field(&mut self, name: &'a str, mask: Option<&'a str>) -> Result<()> {
+        if !self.done.insert(name) {
+            return Ok(());
+        }
+        for input in self.scene.fields[name].inputs() {
+            self.field(input, None)?;
+        }
+        let (expr, guards) = &self.nodes[name];
+        let mut guards = guards.clone();
+        guards.extend(mask.map(|mask| format!("{} > 0.0", self.ids[mask])));
+        let id = &self.ids[name];
+        if guards.is_empty() {
+            writeln!(self.gl, "    float {id} = {expr};")?;
+        } else {
+            writeln!(self.gl, "    float {id} = 0.0;")?;
+            writeln!(self.gl, "    if ({}) {id} = {expr};", guards.join(" && "))?;
+        }
+        Ok(())
+    }
+
+    fn costly(&self, name: &str) -> bool {
+        let field = &self.scene.fields[name];
+        !self.done.contains(name)
+            && (match field {
+                Field::Noise { .. } | Field::Clouds { .. } | Field::Cells { .. } => true,
+                Field::Horizon { amplitude, .. } => *amplitude != 0.0,
+                _ => false,
+            } || field.inputs().into_iter().any(|input| self.costly(input)))
+    }
+
+    /// Composite the lowest `count` layers.
+    fn layers(&mut self, count: usize) -> Result<()> {
+        let scene = self.scene;
+        let mut first = 0;
+        for (i, l) in scene.layers[..count].iter().enumerate().rev() {
+            let mask = l.mask.as_deref();
+            if let Some(mask) = mask {
+                self.field(mask, None)?;
+            }
+            let shared = scene
+                .layers
+                .iter()
+                .flat_map(|l| [Some(l.field.as_str()), l.mask.as_deref()])
+                .flatten()
+                .chain(
+                    self.nodes
+                        .keys()
+                        .flat_map(|name| scene.fields[*name].inputs()),
+                )
+                .filter(|name| *name == l.field)
+                .count()
+                > 1;
+            self.field(&l.field, mask.filter(|_| !shared && self.costly(&l.field)))?;
+            let opaque =
+                matches!(l.blend, Blend::Normal) && l.opacity == 1.0 && l.fade_in.is_none();
+            let hidden = &scene.layers[..i];
+            if let Some(mask) = mask
+                && opaque
+                && hidden.iter().any(|l| {
+                    self.costly(&l.field) || l.mask.as_ref().is_some_and(|m| self.costly(m))
+                })
+            {
+                writeln!(self.gl, "    if ({} < 1.0) {{", self.ids[mask])?;
+                self.layers(i)?;
+                self.gl.push_str("    }\n");
+                first = i;
+                break;
+            }
+        }
+        for i in first..count {
+            self.paint(i)?;
+        }
+        Ok(())
+    }
+
+    fn paint(&mut self, index: usize) -> Result<()> {
+        let l = &self.scene.layers[index];
+        let gl = &mut self.gl;
+        let field = &self.ids[l.field.as_str()];
+        let narrow = l.narrow();
+        writeln!(gl, "    paint = {};", rgb(&l.stops[0].1)?)?;
+        for pair in l.stops.windows(2) {
+            let (lo, hi) = (pair[0].0, pair[1].0);
+            let col = rgb(&pair[1].1)?;
+            if narrow {
+                let previous = rgb(&pair[0].1)?;
+                writeln!(
+                    gl,
+                    "    paint += ({col} - {previous}) * dg_band({lo:?}, {hi:?}, {field}, span{index});"
+                )?;
+            } else {
+                writeln!(
+                    gl,
+                    "    paint = mix(paint, {col}, smoothstep({lo:?}, {hi:?}, {field}));"
+                )?;
+            }
+        }
+        let blend = match l.blend {
+            Blend::Normal => "paint",
+            Blend::Multiply => "c*paint",
+            Blend::Screen => "c + paint*(1.0-c)",
+            Blend::Add => "min(c+paint,vec3(1.0))",
+        };
+        let mask = l.mask.as_deref().map_or("1.0", |m| self.ids[m].as_str());
+        let fade = match l.fade_in {
+            Some([low, high]) => {
+                format!(" * smoothstep(log2({low:?}), log2({high:?}), log2(zoom))")
+            }
+            None => String::new(),
+        };
+        writeln!(
+            gl,
+            "    c = mix(c, {blend}, {mask} * {:?}{fade});",
+            l.opacity
+        )?;
+        Ok(())
+    }
+}
+
 impl Scene {
     /// Propagate visible zoom ranges backwards from paint to its inputs. Once
     /// an unmasked normal layer is opaque, it hides all paint below it.
@@ -225,7 +363,8 @@ impl Scene {
             Target::Tile(size) => Some(size.map(|x| x as f32 / self.style.scale)),
             Target::Canvas => None,
         };
-        for name in order {
+        let mut nodes = BTreeMap::new();
+        for &name in &order {
             let mut coords = |velocity: [f32; 2], drift: f32, depth: f32| {
                 let mut p = "p".to_owned();
                 if velocity != [0.0, 0.0] {
@@ -283,15 +422,15 @@ impl Scene {
                     } else {
                         format!("({q}).y")
                     };
-                    let mut height = format!("{level:?}");
+                    let width = format!("max({width:?}, 1.25/zoom)");
                     if *amplitude != 0.0 {
                         let (step, period) = lattice(*scale, target, self.style.scale);
-                        write!(
-                            height,
-                            " + {amplitude:?} * (dg_fbm(vec2(({q}).x, 0.0) / {step}, {period}, {salt}, {octaves}, {scale:?} * zoom) - 0.5)"
-                        )?;
+                        format!(
+                            "dg_ridge({y}, {level:?}, {amplitude:?}, {width}, vec2(({q}).x, 0.0) / {step}, {period}, {salt}, {octaves}, {scale:?} * zoom)"
+                        )
+                    } else {
+                        format!("clamp(0.5 + ({y} - ({level:?})) / {width}, 0.0, 1.0)")
                     }
-                    format!("clamp(0.5 + ({y} - ({height})) / max({width:?}, 1.25/zoom), 0.0, 1.0)")
                 }
                 Field::Clouds {
                     scale,
@@ -387,68 +526,38 @@ impl Scene {
             if hi.is_finite() {
                 guards.push(format!("zoom < {hi:?}"));
             }
-            if guards.is_empty() {
-                writeln!(gl, "    float {} = {expr};", id(name))?;
-            } else {
-                writeln!(gl, "    float {} = 0.0;", id(name))?;
-                writeln!(
-                    gl,
-                    "    if ({}) {} = {expr};",
-                    guards.join(" && "),
-                    id(name)
-                )?;
-            }
+            nodes.insert(name, (expr, guards));
         }
         writeln!(
             gl,
-            "    vec3 c = {};\n    vec3 paint;\n    float span;",
+            "    vec3 c = {};\n    vec3 paint;",
             rgb(&self.background)?
         )?;
-        for l in &self.layers {
-            let field = id(&l.field);
-            writeln!(gl, "    paint = {};", rgb(&l.stops[0].1)?)?;
-            let narrow = l.stops.windows(2).any(|p| p[1].0 - p[0].0 < 0.03);
-            if narrow {
+        let mut body = Body {
+            scene: self,
+            ids: &ids,
+            nodes,
+            done: BTreeSet::new(),
+            gl,
+        };
+        // Derivatives are undefined inside pixel-dependent branches.
+        for &name in &order {
+            if matches!(self.fields[name], Field::Contours { .. }) {
+                body.field(name, None)?;
+            }
+        }
+        for (i, l) in self.layers.iter().enumerate() {
+            if l.narrow() {
+                body.field(&l.field, None)?;
                 writeln!(
-                    gl,
-                    "#ifdef DG_DERIVATIVES\n    span = max(0.0005, fwidth({field}));\n#else\n    span = 0.0005;\n#endif"
+                    body.gl,
+                    "    float span{i} = 0.0005;\n#ifdef DG_DERIVATIVES\n    span{i} = max(0.0005, fwidth({}));\n#endif",
+                    id(&l.field)
                 )?;
             }
-            for pair in l.stops.windows(2) {
-                let (lo, hi) = (pair[0].0, pair[1].0);
-                let col = rgb(&pair[1].1)?;
-                if narrow {
-                    let previous = rgb(&pair[0].1)?;
-                    writeln!(
-                        gl,
-                        "    paint += ({col} - {previous}) * dg_band({lo:?}, {hi:?}, {field}, span);"
-                    )?;
-                } else {
-                    writeln!(
-                        gl,
-                        "    paint = mix(paint, {col}, smoothstep({lo:?}, {hi:?}, {field}));"
-                    )?;
-                }
-            }
-            let blend = match l.blend {
-                Blend::Normal => "paint",
-                Blend::Multiply => "c*paint",
-                Blend::Screen => "c + paint*(1.0-c)",
-                Blend::Add => "min(c+paint,vec3(1.0))",
-            };
-            let mask = l.mask.as_deref().map(id).unwrap_or("1.0");
-            let fade = match l.fade_in {
-                Some([low, high]) => {
-                    format!(" * smoothstep(log2({low:?}), log2({high:?}), log2(zoom))")
-                }
-                None => String::new(),
-            };
-            writeln!(
-                gl,
-                "    c = mix(c, {blend}, {mask} * {:?}{fade});",
-                l.opacity
-            )?;
         }
+        body.layers(self.layers.len())?;
+        let mut gl = body.gl;
         if matches!(target, Target::Canvas) {
             if !self.zones.is_empty() || self.halo.is_some() {
                 gl.push_str("    p = world;\n");
